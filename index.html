@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Foot Counter App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .pulse-animation {
+            animation: pulse 0.3s ease-in-out;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .step-ripple {
+            animation: ripple 0.6s ease-out;
+        }
+        @keyframes ripple {
+            0% {
+                transform: scale(0);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-md">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <div class="text-6xl mb-4">👣</div>
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">Foot Counter</h1>
+            <p class="text-gray-600">Track your steps and footsteps</p>
+        </div>
+
+        <!-- Main Counter Display -->
+        <div class="bg-white rounded-3xl shadow-xl p-8 mb-6 text-center">
+            <div class="mb-4">
+                <span class="text-gray-500 text-sm font-medium uppercase tracking-wide">Total Steps</span>
+            </div>
+            <div id="stepCount" class="text-6xl font-bold text-indigo-600 mb-4">0</div>
+            <div class="text-gray-500 text-sm">
+                <span id="sessionTime">Session: 0m 0s</span>
+            </div>
+        </div>
+
+        <!-- Count Button -->
+        <div class="text-center mb-6">
+            <button id="countBtn" class="relative bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-6 px-12 rounded-full text-xl shadow-lg transform transition-all duration-150 hover:scale-105 active:scale-95 overflow-hidden">
+                <span class="relative z-10">👟 Count Step</span>
+                <div id="ripple" class="absolute inset-0 bg-white opacity-20 rounded-full transform scale-0"></div>
+            </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="grid grid-cols-2 gap-4 mb-6">
+            <button id="resetBtn" class="bg-red-500 hover:bg-red-600 text-white font-medium py-3 px-6 rounded-xl transition-colors duration-200">
+                🔄 Reset
+            </button>
+            <button id="pauseBtn" class="bg-yellow-500 hover:bg-yellow-600 text-white font-medium py-3 px-6 rounded-xl transition-colors duration-200">
+                ⏸️ Pause
+            </button>
+        </div>
+
+        <!-- Stats -->
+        <div class="bg-white rounded-2xl shadow-lg p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">📊 Session Stats</h3>
+            <div class="grid grid-cols-2 gap-4">
+                <div class="text-center">
+                    <div id="avgPace" class="text-2xl font-bold text-green-600">0</div>
+                    <div class="text-sm text-gray-500">Steps/min</div>
+                </div>
+                <div class="text-center">
+                    <div id="lastStepTime" class="text-2xl font-bold text-blue-600">--</div>
+                    <div class="text-sm text-gray-500">Last step</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Goal Progress -->
+        <div class="bg-white rounded-2xl shadow-lg p-6 mt-6">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="text-lg font-semibold text-gray-800">🎯 Daily Goal</h3>
+                <button id="setGoalBtn" class="text-indigo-600 text-sm font-medium">Set Goal</button>
+            </div>
+            <div class="mb-2">
+                <div class="flex justify-between text-sm text-gray-600">
+                    <span id="currentSteps">0 steps</span>
+                    <span id="goalSteps">Goal: 1000</span>
+                </div>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-3">
+                <div id="progressBar" class="bg-gradient-to-r from-green-400 to-green-600 h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <div id="goalMessage" class="text-center text-sm text-gray-500 mt-2">Keep going! 💪</div>
+        </div>
+    </div>
+
+    <script>
+        class FootCounter {
+            constructor() {
+                this.stepCount = 0;
+                this.startTime = Date.now();
+                this.isPaused = false;
+                this.goal = 1000;
+                this.stepTimes = [];
+                
+                this.initializeElements();
+                this.bindEvents();
+                this.startTimer();
+                this.loadData();
+            }
+
+            initializeElements() {
+                this.stepCountEl = document.getElementById('stepCount');
+                this.sessionTimeEl = document.getElementById('sessionTime');
+                this.countBtn = document.getElementById('countBtn');
+                this.resetBtn = document.getElementById('resetBtn');
+                this.pauseBtn = document.getElementById('pauseBtn');
+                this.avgPaceEl = document.getElementById('avgPace');
+                this.lastStepTimeEl = document.getElementById('lastStepTime');
+                this.currentStepsEl = document.getElementById('currentSteps');
+                this.goalStepsEl = document.getElementById('goalSteps');
+                this.progressBarEl = document.getElementById('progressBar');
+                this.goalMessageEl = document.getElementById('goalMessage');
+                this.setGoalBtn = document.getElementById('setGoalBtn');
+                this.rippleEl = document.getElementById('ripple');
+            }
+
+            bindEvents() {
+                this.countBtn.addEventListener('click', () => this.addStep());
+                this.resetBtn.addEventListener('click', () => this.reset());
+                this.pauseBtn.addEventListener('click', () => this.togglePause());
+                this.setGoalBtn.addEventListener('click', () => this.setGoal());
+                
+                // Keyboard support
+                document.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space' && !this.isPaused) {
+                        e.preventDefault();
+                        this.addStep();
+                    }
+                });
+            }
+
+            addStep() {
+                if (this.isPaused) return;
+                
+                this.stepCount++;
+                this.stepTimes.push(Date.now());
+                
+                // Visual feedback
+                this.countBtn.classList.add('pulse-animation');
+                this.rippleEl.classList.add('step-ripple');
+                
+                setTimeout(() => {
+                    this.countBtn.classList.remove('pulse-animation');
+                    this.rippleEl.classList.remove('step-ripple');
+                }, 300);
+                
+                this.updateDisplay();
+                this.saveData();
+            }
+
+            reset() {
+                if (confirm('Are you sure you want to reset your step count?')) {
+                    this.stepCount = 0;
+                    this.startTime = Date.now();
+                    this.stepTimes = [];
+                    this.updateDisplay();
+                    this.saveData();
+                }
+            }
+
+            togglePause() {
+                this.isPaused = !this.isPaused;
+                this.pauseBtn.textContent = this.isPaused ? '▶️ Resume' : '⏸️ Pause';
+                this.pauseBtn.className = this.isPaused 
+                    ? 'bg-green-500 hover:bg-green-600 text-white font-medium py-3 px-6 rounded-xl transition-colors duration-200'
+                    : 'bg-yellow-500 hover:bg-yellow-600 text-white font-medium py-3 px-6 rounded-xl transition-colors duration-200';
+            }
+
+            setGoal() {
+                const newGoal = prompt('Enter your daily step goal:', this.goal);
+                if (newGoal && !isNaN(newGoal) && newGoal > 0) {
+                    this.goal = parseInt(newGoal);
+                    this.updateDisplay();
+                    this.saveData();
+                }
+            }
+
+            updateDisplay() {
+                // Update step count
+                this.stepCountEl.textContent = this.stepCount.toLocaleString();
+                
+                // Update session time
+                const sessionMinutes = Math.floor((Date.now() - this.startTime) / 60000);
+                const sessionSeconds = Math.floor(((Date.now() - this.startTime) % 60000) / 1000);
+                this.sessionTimeEl.textContent = `Session: ${sessionMinutes}m ${sessionSeconds}s`;
+                
+                // Update average pace
+                if (this.stepTimes.length > 1) {
+                    const timeSpan = (this.stepTimes[this.stepTimes.length - 1] - this.stepTimes[0]) / 60000; // minutes
+                    const avgPace = Math.round(this.stepCount / Math.max(timeSpan, 1));
+                    this.avgPaceEl.textContent = avgPace;
+                }
+                
+                // Update last step time
+                if (this.stepTimes.length > 0) {
+                    const lastStep = new Date(this.stepTimes[this.stepTimes.length - 1]);
+                    this.lastStepTimeEl.textContent = lastStep.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                }
+                
+                // Update goal progress
+                this.currentStepsEl.textContent = `${this.stepCount} steps`;
+                this.goalStepsEl.textContent = `Goal: ${this.goal.toLocaleString()}`;
+                
+                const progress = Math.min((this.stepCount / this.goal) * 100, 100);
+                this.progressBarEl.style.width = `${progress}%`;
+                
+                // Update goal message
+                if (this.stepCount >= this.goal) {
+                    this.goalMessageEl.textContent = '🎉 Goal achieved! Amazing work!';
+                    this.goalMessageEl.className = 'text-center text-sm text-green-600 mt-2 font-medium';
+                } else {
+                    const remaining = this.goal - this.stepCount;
+                    this.goalMessageEl.textContent = `${remaining.toLocaleString()} steps to go! 💪`;
+                    this.goalMessageEl.className = 'text-center text-sm text-gray-500 mt-2';
+                }
+            }
+
+            startTimer() {
+                setInterval(() => {
+                    if (!this.isPaused) {
+                        this.updateDisplay();
+                    }
+                }, 1000);
+            }
+
+            saveData() {
+                const data = {
+                    stepCount: this.stepCount,
+                    startTime: this.startTime,
+                    goal: this.goal,
+                    stepTimes: this.stepTimes
+                };
+                localStorage.setItem('footCounterData', JSON.stringify(data));
+            }
+
+            loadData() {
+                const saved = localStorage.getItem('footCounterData');
+                if (saved) {
+                    const data = JSON.parse(saved);
+                    // Only load if it's from today
+                    const today = new Date().toDateString();
+                    const savedDate = new Date(data.startTime).toDateString();
+                    
+                    if (today === savedDate) {
+                        this.stepCount = data.stepCount || 0;
+                        this.startTime = data.startTime || Date.now();
+                        this.goal = data.goal || 1000;
+                        this.stepTimes = data.stepTimes || [];
+                    }
+                }
+                this.updateDisplay();
+            }
+        }
+
+        // Initialize the app
+        new FootCounter();
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'98b3382fc0c89365',t:'MTc1OTkwMTE0NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
